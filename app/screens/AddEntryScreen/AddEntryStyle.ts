@@ -196,6 +196,49 @@ const AddEntryStyle = StyleSheet.create({
     fontWeight: '500',
   },
 
+  // ── Location fallback banner ──────────────────────────────────────────────────
+  locationFallbackBanner: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    gap: 8,
+    padding: 12,
+    borderRadius: 14,
+  },
+  locationFallbackText: {
+    fontSize: 13,
+    fontWeight: '700',
+    lineHeight: 18,
+    marginBottom: 2,
+  },
+  fallbackOptionRow: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    gap: 8,
+  },
+  fallbackOptionBadge: {
+    width: 20,
+    height: 20,
+    borderRadius: 10,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginTop: 1,
+  },
+  fallbackOptionNumber: {
+    fontSize: 11,
+    fontWeight: '800',
+  },
+  fallbackOptionText: {
+    flex: 1,
+    fontSize: 13,
+    lineHeight: 19,
+    fontWeight: '400',
+  },
+  fallbackOptionLink: {
+    fontSize: 13,
+    fontWeight: '600',
+    textDecorationLine: 'underline',
+  },
+
   // ── Save button ───────────────────────────────────────────────────────────────
   saveButton: {
     flexDirection: 'row',

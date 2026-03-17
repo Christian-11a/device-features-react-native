@@ -11,8 +11,7 @@ import {
   ActivityIndicator,
   Alert,
   StatusBar,
-  KeyboardAvoidingView,
-  Platform,
+  Linking,
 } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -60,7 +59,7 @@ const STATUS_LABELS: Record<AddEntryStatus, string> = {
 
 const AddEntryScreen: React.FC = () => {
   const navigation = useNavigation<NavProp>();
-  const { colors, isDark } = useTheme();
+  const { colors } = useTheme();
   const { addEntry } = useEntries();
   const insets = useSafeAreaInsets();
   const isFocused = useIsFocused();
@@ -73,6 +72,7 @@ const AddEntryScreen: React.FC = () => {
 
   const hasSavedRef = useRef<boolean>(false);
   const wasFocusedRef = useRef<boolean>(false);
+  const scrollRef = useRef<ScrollView>(null);
 
   useEffect(() => {
     if (isFocused) {
@@ -94,6 +94,61 @@ const AddEntryScreen: React.FC = () => {
 
   const isLoading = status !== 'idle';
 
+  // ── Re-request location permission or open Settings if permanently denied ──
+  const handleRequestLocationAgain = useCallback(async (): Promise<void> => {
+    setErrors((prev: AddEntryFormErrors) => {
+      const next = { ...prev };
+      delete next.location;
+      return next;
+    });
+    setStatus('fetchingLocation');
+
+    try {
+      const location = await getCurrentLocationWithAddress();
+      setForm((prev: AddEntryFormState) => ({
+        ...prev,
+        address: location.address,
+        latitude: location.latitude,
+        longitude: location.longitude,
+      }));
+      setErrors((prev: AddEntryFormErrors) => {
+        const next = { ...prev };
+        delete next.location;
+        delete next.address;
+        return next;
+      });
+    } catch (err: unknown) {
+      const message = err instanceof Error ? err.message : '';
+      const isPermanent =
+        message.toLowerCase().includes('permanently') ||
+        message.toLowerCase().includes('settings');
+
+      if (isPermanent) {
+        // iOS won't show popup again — send them to Settings
+        Alert.alert(
+          'Location Permanently Denied',
+          'Please go to Settings → Privacy & Security → Location Services → Expo Go and set it to "While Using".',
+          [
+            { text: 'Cancel', style: 'cancel' },
+            { text: 'Open Settings', onPress: () => Linking.openSettings() },
+          ]
+        );
+        setErrors((prev: AddEntryFormErrors) => ({
+          ...prev,
+          location: 'Location permanently denied. Open Settings or type manually.',
+        }));
+      } else {
+        // Still denied but can ask again — show the fallback again
+        setErrors((prev: AddEntryFormErrors) => ({
+          ...prev,
+          location: 'Location is off. You have two options:',
+        }));
+      }
+    } finally {
+      setStatus('idle');
+    }
+  }, []);
+
   const handleTakePhoto = useCallback(async (): Promise<void> => {
     setErrors(INITIAL_ERRORS);
     setPermissionError(null);
@@ -113,25 +168,25 @@ const AddEntryScreen: React.FC = () => {
         setPermissionError(message);
         setPermissionCanOpenSettings(false);
       } else {
-        setErrors((prev) => ({ ...prev, image: message }));
+        setErrors((prev: AddEntryFormErrors) => ({ ...prev, image: message }));
       }
       return;
     }
 
     if (uri === null) { setStatus('idle'); return; }
 
-    setForm((prev) => ({ ...prev, imageUri: uri }));
+    setForm((prev: AddEntryFormState) => ({ ...prev, imageUri: uri }));
     setStatus('fetchingLocation');
 
     try {
       const location = await getCurrentLocationWithAddress();
-      setForm((prev) => ({
+      setForm((prev: AddEntryFormState) => ({
         ...prev,
         address: location.address,
         latitude: location.latitude,
         longitude: location.longitude,
       }));
-      setErrors((prev) => {
+      setErrors((prev: AddEntryFormErrors) => {
         const next = { ...prev };
         delete next.location;
         delete next.address;
@@ -139,7 +194,17 @@ const AddEntryScreen: React.FC = () => {
       });
     } catch (err: unknown) {
       const message = err instanceof Error ? err.message : 'Failed to get location.';
-      setErrors((prev) => ({ ...prev, location: message }));
+      const isPermissionIssue =
+        message.toLowerCase().includes('denied') ||
+        message.toLowerCase().includes('permission') ||
+        message.toLowerCase().includes('disabled');
+
+      setErrors((prev: AddEntryFormErrors) => ({
+        ...prev,
+        location: isPermissionIssue
+          ? 'Location is off — type your address manually below.'
+          : 'Could not detect location — type your address manually below.',
+      }));
     } finally {
       setStatus('idle');
     }
@@ -170,7 +235,7 @@ const AddEntryScreen: React.FC = () => {
     } catch (err: unknown) {
       setStatus('idle');
       const message = err instanceof Error ? err.message : 'Could not save entry.';
-      setErrors((prev) => ({ ...prev, general: message }));
+      setErrors((prev: AddEntryFormErrors) => ({ ...prev, general: message }));
       Alert.alert('Save Failed', message);
     }
   }, [form, runValidation, addEntry, navigation]);
@@ -196,8 +261,7 @@ const AddEntryScreen: React.FC = () => {
   const canSave = !!form.imageUri && !!form.address.trim() && !isLoading;
 
   return (
-    <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : 'height'}>
-      <View style={[AddEntryStyle.container, { backgroundColor: colors.background }]}>
+    <View style={[AddEntryStyle.container, { backgroundColor: colors.background }]}>
         <StatusBar barStyle={colors.statusBar} backgroundColor={colors.background} />
 
         {/* ── Header ── */}
@@ -248,9 +312,13 @@ const AddEntryScreen: React.FC = () => {
 
         {/* ── Body ── */}
         <ScrollView
-          contentContainerStyle={[AddEntryStyle.scrollContent, { paddingBottom: insets.bottom + 32 }]}
+          ref={scrollRef}
+          contentContainerStyle={[AddEntryStyle.scrollContent, { paddingBottom: insets.bottom + 24 }]}
           showsVerticalScrollIndicator={false}
           keyboardShouldPersistTaps="handled"
+          automaticallyAdjustKeyboardInsets={true}
+          keyboardDismissMode="interactive"
+          scrollEventThrottle={16}
         >
 
           {/* ── Photo section ── */}
@@ -326,11 +394,74 @@ const AddEntryScreen: React.FC = () => {
           )}
 
           {/* ── Location card ── */}
-          <View style={[AddEntryStyle.card, { backgroundColor: colors.card, borderColor: colors.border }]}>
+          <View
+            style={[
+              AddEntryStyle.card,
+              {
+                backgroundColor: colors.card,
+                borderColor: errors.location ? colors.warning : colors.border,
+              },
+            ]}
+          >
             <View style={AddEntryStyle.cardHeader}>
-              <Ionicons name="location" size={15} color={colors.primary} />
-              <Text style={[AddEntryStyle.cardLabel, { color: colors.textSecondary }]}>LOCATION</Text>
+              <Ionicons
+                name="location"
+                size={15}
+                color={errors.location ? colors.warning : colors.primary}
+              />
+              <Text style={[AddEntryStyle.cardLabel, { color: errors.location ? colors.warning : colors.textSecondary }]}>
+                LOCATION
+              </Text>
+              {errors.location && (
+                <View style={{ flex: 1, alignItems: 'flex-end' }}>
+                  <Text style={{ fontSize: 11, fontWeight: '600', color: colors.warning }}>
+                    Manual entry
+                  </Text>
+                </View>
+              )}
             </View>
+
+            {/* Location unavailable notice */}
+            {errors.location && (
+              <View
+                style={[
+                  AddEntryStyle.locationFallbackBanner,
+                  { backgroundColor: colors.warningLight },
+                ]}
+              >
+                <Ionicons name="location-outline" size={16} color={colors.warning} style={{ marginTop: 2 }} />
+                <View style={{ flex: 1, gap: 8 }}>
+                  <Text style={[AddEntryStyle.locationFallbackText, { color: colors.warning }]}>
+                    Location is off. You have two options:
+                  </Text>
+                  {/* Option 1: type manually */}
+                  <View style={AddEntryStyle.fallbackOptionRow}>
+                    <View style={[AddEntryStyle.fallbackOptionBadge, { backgroundColor: colors.warning + '25' }]}>
+                      <Text style={[AddEntryStyle.fallbackOptionNumber, { color: colors.warning }]}>1</Text>
+                    </View>
+                    <Text style={[AddEntryStyle.fallbackOptionText, { color: colors.text }]}>
+                      Type your address manually in the field below.
+                    </Text>
+                  </View>
+                  {/* Option 2: re-request permission or open settings */}
+                  <View style={AddEntryStyle.fallbackOptionRow}>
+                    <View style={[AddEntryStyle.fallbackOptionBadge, { backgroundColor: colors.warning + '25' }]}>
+                      <Text style={[AddEntryStyle.fallbackOptionNumber, { color: colors.warning }]}>2</Text>
+                    </View>
+                    <Text style={[AddEntryStyle.fallbackOptionText, { color: colors.text }]}>
+                      Or{' '}
+                      <Text
+                        style={[AddEntryStyle.fallbackOptionLink, { color: colors.primary }]}
+                        onPress={handleRequestLocationAgain}
+                      >
+                        tap here to enable location
+                      </Text>
+                      {' '}and we'll detect your address automatically.
+                    </Text>
+                  </View>
+                </View>
+              </View>
+            )}
 
             {status === 'fetchingLocation' ? (
               <View style={AddEntryStyle.locatingRow}>
@@ -345,7 +476,11 @@ const AddEntryScreen: React.FC = () => {
                   AddEntryStyle.inputWrapper,
                   {
                     backgroundColor: colors.surface,
-                    borderColor: errors.address ? colors.danger : colors.border,
+                    borderColor: errors.address
+                      ? colors.danger
+                      : errors.location
+                      ? colors.warning + '80'
+                      : colors.border,
                   },
                 ]}
               >
@@ -358,25 +493,30 @@ const AddEntryScreen: React.FC = () => {
                 <TextInput
                   value={form.address}
                   onChangeText={(text) => {
-                    setForm((prev) => ({ ...prev, address: text }));
+                    setForm((prev: AddEntryFormState) => ({ ...prev, address: text }));
                     const err = validateAddress(text);
-                    setErrors((prev) => ({ ...prev, address: err }));
+                    setErrors((prev: AddEntryFormErrors) => ({ ...prev, address: err }));
                   }}
-                  placeholder="Auto-fills after taking a photo"
-                  placeholderTextColor={colors.placeholder}
+                  placeholder={
+                    errors.location
+                      ? 'Type your location here…'
+                      : 'Auto-fills after taking a photo'
+                  }
+                  placeholderTextColor={
+                    errors.location ? colors.warning + 'AA' : colors.placeholder
+                  }
                   style={[AddEntryStyle.addressInput, { color: colors.text }]}
                   multiline
                   editable={!isLoading}
                   maxLength={300}
+                  autoFocus={!!errors.location && !form.address}
+                  onFocus={() => {
+                    setTimeout(() => {
+                      scrollRef.current?.scrollToEnd({ animated: true });
+                    }, 300);
+                  }}
                   accessibilityLabel="Location address input"
                 />
-              </View>
-            )}
-
-            {errors.location && (
-              <View style={AddEntryStyle.feedbackRow}>
-                <Ionicons name="warning-outline" size={14} color={colors.warning} style={{ marginTop: 1 }} />
-                <Text style={[AddEntryStyle.feedbackText, { color: colors.warning }]}>{errors.location}</Text>
               </View>
             )}
 
@@ -390,7 +530,9 @@ const AddEntryScreen: React.FC = () => {
             {form.address.trim().length > 0 && !errors.address && !isLoading && (
               <View style={AddEntryStyle.feedbackRow}>
                 <Ionicons name="checkmark-circle" size={14} color={colors.success} style={{ marginTop: 1 }} />
-                <Text style={[AddEntryStyle.feedbackText, { color: colors.success }]}>Location ready</Text>
+                <Text style={[AddEntryStyle.feedbackText, { color: colors.success }]}>
+                  {errors.location ? 'Address entered manually' : 'Location ready'}
+                </Text>
               </View>
             )}
           </View>
@@ -442,8 +584,7 @@ const AddEntryScreen: React.FC = () => {
         </ScrollView>
 
         <LoadingOverlay visible={status === 'saving'} message="Saving your memory…" />
-      </View>
-    </KeyboardAvoidingView>
+    </View>
   );
 };
 
