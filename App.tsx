@@ -1,20 +1,42 @@
-import { StatusBar } from 'expo-status-bar';
-import { StyleSheet, Text, View } from 'react-native';
+// App.tsx
 
-export default function App() {
+import React, { useEffect } from 'react';
+import { NavigationContainer } from '@react-navigation/native';
+import { SafeAreaProvider } from 'react-native-safe-area-context';
+import { GestureHandlerRootView } from 'react-native-gesture-handler';
+import { StyleSheet } from 'react-native';
+
+import { ThemeProvider } from './src/context/ThemeContext';
+import { EntriesProvider } from './src/context/EntriesContext';
+import { setupNotificationChannel } from './src/utils/notifications';
+import AppNavigator from './app/navigation/AppNavigator';
+
+const App: React.FC = () => {
+  // Set up Android notification channel on app start
+  useEffect(() => {
+    void setupNotificationChannel();
+  }, []);
+
   return (
-    <View style={styles.container}>
-      <Text>Open up App.tsx to start working on your app!</Text>
-      <StatusBar style="auto" />
-    </View>
+    <GestureHandlerRootView style={styles.root}>
+      <SafeAreaProvider>
+        <ThemeProvider>
+          <EntriesProvider>
+            <NavigationContainer>
+              <AppNavigator />
+            </NavigationContainer>
+          </EntriesProvider>
+        </ThemeProvider>
+      </SafeAreaProvider>
+    </GestureHandlerRootView>
   );
-}
+};
 
 const styles = StyleSheet.create({
-  container: {
+  root: {
     flex: 1,
-    backgroundColor: '#fff',
-    alignItems: 'center',
-    justifyContent: 'center',
   },
 });
+
+export default App;
+

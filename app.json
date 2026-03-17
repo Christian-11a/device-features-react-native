@@ -1,30 +1,56 @@
 {
   "expo": {
-    "name": "TravelDiary",
-    "slug": "TravelDiary",
+    "name": "Travel Diary",
+    "slug": "traveldiary",
     "version": "1.0.0",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
-    "userInterfaceStyle": "light",
+    "userInterfaceStyle": "automatic",
     "splash": {
       "image": "./assets/splash-icon.png",
       "resizeMode": "contain",
       "backgroundColor": "#ffffff"
     },
     "ios": {
-      "supportsTablet": true
+      "supportsTablet": false,
+      "bundleIdentifier": "com.traveldiary.app",
+      "infoPlist": {
+        "NSCameraUsageDescription": "Travel Diary uses your camera to capture travel photos for your diary entries.",
+        "NSPhotoLibraryUsageDescription": "Travel Diary needs access to your photo library.",
+        "NSPhotoLibraryAddUsageDescription": "Travel Diary saves photos to your library.",
+        "NSLocationWhenInUseUsageDescription": "Travel Diary uses your location to automatically tag your travel photos with the current address.",
+        "NSLocationAlwaysUsageDescription": "Travel Diary uses your location to automatically tag your travel photos with the current address."
+      }
     },
     "android": {
-      "adaptiveIcon": {
-        "backgroundColor": "#E6F4FE",
-        "foregroundImage": "./assets/android-icon-foreground.png",
-        "backgroundImage": "./assets/android-icon-background.png",
-        "monochromeImage": "./assets/android-icon-monochrome.png"
-      },
-      "predictiveBackGestureEnabled": false
+      "package": "com.traveldiary.app",
+      "permissions": [
+        "android.permission.CAMERA",
+        "android.permission.ACCESS_FINE_LOCATION",
+        "android.permission.ACCESS_COARSE_LOCATION",
+        "android.permission.RECEIVE_BOOT_COMPLETED",
+        "android.permission.VIBRATE"
+      ]
     },
     "web": {
       "favicon": "./assets/favicon.png"
-    }
+    },
+    "plugins": [
+      "expo-image-picker",
+      [
+        "expo-location",
+        {
+          "locationAlwaysAndWhenInUsePermission": "Travel Diary uses your location to tag photos with an address."
+        }
+      ],
+      [
+        "expo-notifications",
+        {
+          "icon": "./assets/icon.png",
+          "color": "#007AFF",
+          "sounds": []
+        }
+      ]
+    ]
   }
 }
